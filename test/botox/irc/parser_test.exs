@@ -145,6 +145,18 @@ defmodule BotoxTest.Irc.ParserTest do
     for {k, v} <- @messages, do: assert(parse(k) == v)
   end
 
+  test "unescapes tag values" do
+    assert [
+             tags: [{"example", "raw+:=,escaped; \\"}],
+             source: [host: "irc.example.com"],
+             command: "NOTICE",
+             params: ["#channel", "Message"]
+           ] =
+             parse(
+               "@+example=raw+:=,escaped\\:\\s\\\\ :irc.example.com NOTICE #channel :Message\r\n"
+             )
+  end
+
   defp parse(msg) do
     case Parser.msg(msg) do
       {:ok, msg, _, _, _, _} -> msg

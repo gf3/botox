@@ -4,14 +4,28 @@ defmodule Botox.Irc.Parser do
   """
   import NimbleParsec
 
-  def valid_octet?(rest, [n] = args, context, _line, _offset) when n >= 0 and n < 255,
+  defp valid_octet?(rest, [n] = args, context, _line, _offset) when n >= 0 and n < 255,
     do: {rest, args, context}
 
-  def valid_octet?(_rest, [n], _context, _line, _offset), do: {:error, "Invalid IP octet #{n}"}
+  defp valid_octet?(_rest, [n], _context, _line, _offset), do: {:error, "Invalid IP octet #{n}"}
 
-  def to_tag(rest, [value, key], context, _line, _offset), do: {rest, [{key, value}], context}
-  def to_tag(rest, [key], context, _line, _offset), do: {rest, [{key, nil}], context}
-  def to_tag(_rest, val, _context, _line, _offset), do: {:error, "Invalid tag #{inspect(val)}"}
+  defp to_tag(rest, [value, key], context, _line, _offset), do: {rest, [{key, value}], context}
+  defp to_tag(rest, [key], context, _line, _offset), do: {rest, [{key, nil}], context}
+  defp to_tag(_rest, val, _context, _line, _offset), do: {:error, "Invalid tag #{inspect(val)}"}
+
+  defp unescape(rest, [value], context, _line, _offset) do
+    {rest,
+     [
+       value
+       |> String.replace(~r/\\$/, "")
+       |> String.replace(~r/\\([^:srn\\])/, "\\1")
+       |> String.replace("\\:", ";")
+       |> String.replace("\\s", " ")
+       |> String.replace("\\r", "\r")
+       |> String.replace("\\n", "\n")
+       |> String.replace("\\\\", "\\")
+     ], context}
+  end
 
   letter = utf8_string([?a..?z, ?A..?Z], 1)
 
@@ -30,7 +44,9 @@ defmodule Botox.Irc.Parser do
   defparsecp(
     :nick,
     utf8_string(
-      [{:not, 0}, {:not, 10}, {:not, 13}, {:not, 32}, {:not, 33}, {:not, 35}, {:not, 64}], min: 1)
+      [{:not, 0}, {:not, 10}, {:not, 13}, {:not, 32}, {:not, 33}, {:not, 35}, {:not, 64}],
+      min: 1
+    )
     |> unwrap_and_tag(:nick)
   )
 
@@ -164,7 +180,9 @@ defmodule Botox.Irc.Parser do
 
   defparsecp(
     :escaped_value,
-    utf8_string([{:not, 0}, {:not, 10}, {:not, 13}, {:not, 32}, {:not, 59}], min: 1) |> optional()
+    utf8_string([{:not, 0}, {:not, 10}, {:not, 13}, {:not, 32}, {:not, 59}], min: 1)
+    |> optional()
+    |> post_traverse({:unescape, []})
   )
 
   defparsecp(:key_name, ascii_string([?a..?z, ?A..?Z, ?0..?9, ?-], min: 1))
