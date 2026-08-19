@@ -63,7 +63,36 @@ defmodule BotoxTest.Irc.ParserTest do
           "CFILMPQbcefgijklmnopqrstvz",
           "bkloveqjfI"
         ]
-      ]
+      ],
+    ":irc.example.com BATCH +VUN2ot metadata\r\n" => [
+      host: "irc.example.com",
+      command: "BATCH",
+      params: ["+VUN2ot", "metadata"]
+    ],
+    "@batch=VUN2ot :irc.example.com 761 client user1 url * :http://www.example.com\r\n" => [
+      tags: [{"VUN2ot", "batch"}],
+      host: "irc.example.com",
+      command: 761,
+      params: ["client", "user1", "url", "*", "http://www.example.com"]
+    ],
+    "@batch=VUN2ot :irc.example.com 761 client user1 im.xmpp * :user1@xmpp.example.com\r\n" => [
+      tags: [{"VUN2ot", "batch"}],
+      host: "irc.example.com",
+      command: 761,
+      params: ["client", "user1", "im.xmpp", "*", "user1@xmpp.example.com"]
+    ],
+    "@batch=VUN2ot :irc.example.com 761 client user1 bot-likeliness-score visible-only-for-admin :42\r\n" =>
+      [
+        tags: [{"VUN2ot", "batch"}],
+        host: "irc.example.com",
+        command: 761,
+        params: ["client", "user1", "bot-likeliness-score", "visible-only-for-admin", "42"]
+      ],
+    ":irc.example.com BATCH -VUN2ot\r\n" => [
+      host: "irc.example.com",
+      command: "BATCH",
+      params: ["-VUN2ot"]
+    ]
   }
 
   test "parses IRC messages correctly" do
@@ -73,6 +102,7 @@ defmodule BotoxTest.Irc.ParserTest do
   defp parse(msg) do
     case Parser.msg(msg) do
       {:ok, [msg: msg], _, _, _, _} -> msg
+      {:ok, [tag: tag], _, _, _, _} -> tag
       err -> flunk("failed to parse msg: #{inspect(err)}")
     end
   end
