@@ -9,14 +9,14 @@ defmodule Botox.Irc.Parser do
 
   def valid_octet?(_rest, [n], _context, _line, _offset), do: {:error, "Invalid IP octet #{n}"}
 
-  def to_tag(rest, [key, value], context, _line, _offset), do: {rest, [{key, value}], context}
+  def to_tag(rest, [value, key], context, _line, _offset), do: {rest, [{key, value}], context}
   def to_tag(rest, [key], context, _line, _offset), do: {rest, [{key, nil}], context}
   def to_tag(_rest, val, _context, _line, _offset), do: {:error, "Invalid tag #{inspect(val)}"}
 
   letter = utf8_string([?a..?z, ?A..?Z], 1)
-  number = utf8_string([?0..?9], 1)
 
   @specials [
+    string("_"),
     string("|"),
     string("["),
     string("]"),
@@ -29,9 +29,8 @@ defmodule Botox.Irc.Parser do
 
   defparsecp(
     :nick,
-    letter
-    |> repeat(choice([letter, number, string("-")] ++ @specials))
-    |> reduce({Enum, :join, []})
+    utf8_string(
+      [{:not, 0}, {:not, 10}, {:not, 13}, {:not, 32}, {:not, 33}, {:not, 35}, {:not, 64}], min: 1)
     |> unwrap_and_tag(:nick)
   )
 
@@ -92,6 +91,14 @@ defmodule Botox.Irc.Parser do
   )
 
   defparsecp(
+    :vendor,
+    utf8_string([?a..?z, ?A..?Z, ?0..?9], min: 1)
+    |> optional(utf8_string([?a..?z, ?A..?Z, ?0..?9, 45, 46], min: 1))
+    |> repeat(concat(string("."), utf8_string([?a..?z, ?A..?Z, ?0..?9, 45, 46], min: 1)))
+    |> reduce({Enum, :join, []})
+  )
+
+  defparsecp(
     :host,
     choice([
       parsec(:ip),
@@ -145,22 +152,14 @@ defmodule Botox.Irc.Parser do
   )
 
   defparsecp(
-    :prefix,
+    :source,
     choice([
       parsec(:host),
       parsec(:nick)
       |> optional(concat(ignore(string("!")), parsec(:user)))
       |> optional(concat(ignore(string("@")), parsec(:host)))
     ])
-  )
-
-  defparsecp(
-    :message,
-    optional(ignore(string(":")) |> parsec(:prefix) |> ignore(parsec(:space)))
-    |> parsec(:command)
-    |> parsec(:params)
-    |> ignore(parsec(:crlf))
-    |> tag(:msg)
+    |> tag(:source)
   )
 
   defparsecp(
@@ -172,8 +171,8 @@ defmodule Botox.Irc.Parser do
 
   defparsecp(
     :key,
-    optional(string("+"))
-    |> optional(concat(parsec(:host), string("/")))
+    optional(ignore(string("+")))
+    |> optional(parsec(:vendor) |> string("/"))
     |> parsec(:key_name)
     |> reduce({Enum, :join, []})
   )
@@ -196,24 +195,28 @@ defmodule Botox.Irc.Parser do
     |> tag(:tags)
   )
 
-  defparsec(
+  defparsecp(
     :message_tag,
     ignore(string("@"))
     |> parsec(:tags)
     |> ignore(parsec(:space))
-    |> optional(
-      concat(
-        ignore(string(":")),
-        parsec(:prefix) |> ignore(parsec(:space))
-      )
-    )
-    |> parsec(:command)
-    |> parsec(:params)
-    |> ignore(parsec(:crlf))
-    |> tag(:tag)
   )
 
-  defparsec(:msg, choice([parsec(:message), parsec(:message_tag)]))
+  defparsecp(
+    :message,
+    optional(ignore(string(":")) |> parsec(:source) |> ignore(parsec(:space)))
+    |> parsec(:command)
+    |> parsec(:params)
+  )
 
-  defparsec(:parse, repeat(parsec(:msg)) |> eos())
+  defparsec(
+    :msg,
+    choice([
+      concat(parsec(:message_tag), parsec(:message)),
+      parsec(:message_tag),
+      parsec(:message)
+    ])
+    |> ignore(parsec(:crlf))
+    |> eos()
+  )
 end
